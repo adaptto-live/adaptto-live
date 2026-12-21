@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import axios from 'axios'
+import { formatTalkTime } from '@/util/datetime'
 import { useTalksStore } from '../talks'
 
 vi.mock('axios', () => ({
@@ -197,5 +198,39 @@ describe('talks store query index paging', () => {
 
     expect(String(store.loadingError)).to.contain('offset=1000')
     expect(store.talks).to.deep.eq([])
+  })
+})
+
+describe('talks store schedule times', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.stubEnv('VITE_SCHEDULE_DATA_URL', 'https://adapt.to/2027/schedule-data.json')
+    vi.stubEnv('VITE_QUERY_INDEX_URL', 'https://adapt.to/query-index.json')
+  })
+
+  test('calculates missing times, also from rows that are not part of the talks', async () => {
+    vi.mocked(axios.get).mockImplementation((url: string) => {
+      if (url.includes('schedule-data')) {
+        return Promise.resolve({ data: { data: [
+          { Day: '1', Entry: '--- Day 1 ---', Type: 'day', Start: '2027-09-27 09:00', End: '', Duration: '', FAQ: '', Speakers: '' },
+          { Day: '1', Entry: 'talk-one', Type: 'talk', Start: '', End: '', Duration: '30', FAQ: '5', Speakers: '' },
+          { Day: '1', Entry: 'talk-not-published-yet', Type: 'talk', Start: '', End: '', Duration: '20', FAQ: '5', Speakers: '' },
+          { Day: '1', Entry: 'Break', Type: 'break', Start: '', End: '', Duration: '15', FAQ: '', Speakers: '' },
+          { Day: '1', Entry: 'Panel', Type: 'other_rating', Start: '2027-09-27 13:00', End: '', Duration: '45', FAQ: '', Speakers: '' }
+        ] } })
+      }
+      return Promise.resolve({ data: { data: [
+        { path: '/2027/schedule/talk-one', title: 'Talk One - adaptTo() 2027', speakers: 'Jane Doe' }
+      ] } })
+    })
+    const store = useTalksStore()
+    await store.fill()
+
+    expect(store.loadingError).to.undefined
+    expect(store.talks.filter(talk => !talk.lobby).map(talk => [talk.title, formatTalkTime(talk)])).to.deep.eq([
+      ['Talk One', '09:00 - 09:35'],
+      ['Break', '10:00 - 10:15'],
+      ['Panel', '13:00 - 13:45']
+    ])
   })
 })
