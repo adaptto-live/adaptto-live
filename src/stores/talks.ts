@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import axios from 'axios'
 import slugify from 'slugify'
+import { calculateScheduleTimes } from '@/util/scheduleTimes'
 
 export interface Talk {
   id: string
@@ -63,7 +64,9 @@ async function getRemoteTalks(scheduleDataUrl: string, queryIndexUrl: string) : 
   // ordinal counter per day to build stable break/other ids
   const breakOtherCountByDay = new Map<number, number>()
 
-  scheduleEntries.forEach(entry => {
+  const times = calculateScheduleTimes(scheduleEntries)
+  scheduleEntries.forEach((entry, index) => {
+    const { startTime, endTime } = times[index]
     const day = Number.parseInt(entry.Day)
     if (['talk','other_rating'].includes(entry.Type)) {
       const id = `${year}-${slugify(entry.Entry, {lower:true})}`
@@ -77,8 +80,6 @@ async function getRemoteTalks(scheduleDataUrl: string, queryIndexUrl: string) : 
           title = titleMatcher[1]
         }
         const speakers = resolveSpeakerDisplayNames(queryIndexEntry.speakers, speakerEntries)
-        const startTime = parseFloatOrUndefined(entry.Start)
-        const endTime = parseFloatOrUndefined(entry.End)
         const duration = parseIntOrUndefined(entry.Duration)
         const durationFAQ = parseIntOrUndefined(entry.FAQ)
         const url = `${urlPrefix}${path}`
@@ -88,8 +89,6 @@ async function getRemoteTalks(scheduleDataUrl: string, queryIndexUrl: string) : 
       else if (entry.Type === 'other_rating') {
         const title = entry.Entry
         const speakers = resolveSpeakerDisplayNames(entry.Speakers, speakerEntries)
-        const startTime = parseFloatOrUndefined(entry.Start)
-        const endTime = parseFloatOrUndefined(entry.End)
         const duration = parseIntOrUndefined(entry.Duration)
         result.push({id, day, title, speakers, startTime, endTime, duration})
       }
@@ -100,8 +99,6 @@ async function getRemoteTalks(scheduleDataUrl: string, queryIndexUrl: string) : 
       breakOtherCountByDay.set(day, ordinal)
       const id = `${year}-break-other-day-${day}-${ordinal}`
       const title = entry.Entry
-      const startTime = parseFloatOrUndefined(entry.Start)
-      const endTime = parseFloatOrUndefined(entry.End)
       const duration = parseIntOrUndefined(entry.Duration)
       result.push({id, day, title, startTime, endTime, duration, isBreakOther: true})
     }
@@ -150,11 +147,6 @@ function getPathName(value : string) : string|undefined {
 
 function getDocumentName(path : string) : string {
   return path.substring(path.lastIndexOf('/') + 1)
-}
-
-function parseFloatOrUndefined(value : string) : number|undefined {
-  const result = Number.parseFloat(value)
-  return Number.isNaN(result) ? undefined : result
 }
 
 function parseIntOrUndefined(value : string) : number|undefined {
