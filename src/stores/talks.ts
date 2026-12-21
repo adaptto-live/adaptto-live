@@ -54,10 +54,9 @@ async function getRemoteTalks(scheduleDataUrl: string, queryIndexUrl: string) : 
   const year = extractYear(scheduleDataUrl)
   const urlPrefix = getUrlPrefix(scheduleDataUrl)
   const schedule = await loadJson(scheduleDataUrl)
-  const queryIndex = await loadJson(queryIndexUrl)
+  const queryIndexEntries = await loadAllRows<QueryIndexEntry>(queryIndexUrl)
 
   const scheduleEntries = schedule.data as ScheduleEntry[]
-  const queryIndexEntries = queryIndex.data as QueryIndexEntry[]
   const speakerEntries = queryIndexEntries.filter(entry => speakerPathPattern.test(entry.path ?? ''))
   const result = [] as Talk[]
 
@@ -221,6 +220,27 @@ async function loadJson(url: string) : Promise<any> {
   catch (err) {
     throw new Error(`Unable to load data from ${url} - ${err}`)
   }
+}
+
+/**
+ * Loads all rows from a JSON sheet or index.
+ * A single response contains 1,000 rows at most. If there are more, the remaining pages are loaded in parallel.
+ * @param url JSON URL
+ * @returns All rows
+ */
+async function loadAllRows<T>(url: string) : Promise<T[]> {
+  const firstPage = await loadJson(url)
+  const rows = firstPage.data as T[]
+  const pageSize = rows.length
+  const total = firstPage.total ?? pageSize
+  const remainingPages = []
+  if (pageSize > 0) {
+    for (let offset = pageSize; offset < total; offset += pageSize) {
+      remainingPages.push(loadJson(`${url}?offset=${offset}&limit=${pageSize}`))
+    }
+  }
+  const pages = await Promise.all(remainingPages)
+  return rows.concat(...pages.map(page => page.data as T[]))
 }
 
 interface ScheduleEntry {

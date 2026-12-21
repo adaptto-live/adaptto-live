@@ -128,3 +128,74 @@ describe('talks store same-name speakers', () => {
     expect(speakersById('2023-panel')).to.eq('Nitin Gupta, Jane Doe')
   })
 })
+
+describe('talks store query index paging', () => {
+  const queryIndexUrl = 'https://adapt.to/query-index.json'
+  const maxRows = 1000
+
+  // simulates delivery of a query index with a maximum number of rows per response, talk and speaker are the last rows
+  function mockQueryIndex(total: number, failingOffset?: number) {
+    const rows = Array.from({ length: total - 2 }, (_, i) => ({ path: `/2020/page-${i}`, title: `Page ${i}` } as object))
+    rows.push(
+      { path: '/speakers/jane-doe', title: 'Jane Doe' },
+      { path: '/2023/schedule/talk-one', title: 'Talk One - adaptTo() 2023', speakers: 'jane-doe' }
+    )
+    vi.mocked(axios.get).mockImplementation((url: string) => {
+      if (url.includes('schedule-data')) {
+        return Promise.resolve({ data: { data: [
+          { Day: '1', Entry: 'talk-one', Type: 'talk', Start: '', End: '', Duration: '30', FAQ: '', Speakers: '' }
+        ] } })
+      }
+      const params = new URL(url).searchParams
+      const offset = Number(params.get('offset') ?? 0)
+      const limit = Math.min(Number(params.get('limit') ?? maxRows), maxRows)
+      if (offset === failingOffset) {
+        return Promise.reject(new Error('Request failed'))
+      }
+      const data = rows.slice(offset, offset + limit)
+      return Promise.resolve({ data: { total, offset, limit: data.length, data } })
+    })
+  }
+
+  function getQueryIndexRequests() {
+    return vi.mocked(axios.get).mock.calls.map(([url]) => url).filter(url => url.startsWith(queryIndexUrl))
+  }
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.mocked(axios.get).mockReset()
+    vi.stubEnv('VITE_SCHEDULE_DATA_URL', 'https://adapt.to/2023/schedule-data.json')
+    vi.stubEnv('VITE_QUERY_INDEX_URL', queryIndexUrl)
+  })
+
+  test.each([
+    { total: 962, requests: [queryIndexUrl] },
+    { total: 1000, requests: [queryIndexUrl] },
+    { total: 1001, requests: [queryIndexUrl, `${queryIndexUrl}?offset=1000&limit=1000`] },
+    { total: 2500, requests: [
+      queryIndexUrl,
+      `${queryIndexUrl}?offset=1000&limit=1000`,
+      `${queryIndexUrl}?offset=2000&limit=1000`
+    ] }
+  ])('finds talk and speaker at the end of an index with $total rows', async ({ total, requests }) => {
+    mockQueryIndex(total)
+    const store = useTalksStore()
+    await store.fill()
+
+    expect(store.loadingError).to.undefined
+    const talk = store.talks.find(talk => talk.id === '2023-talk-one')
+    expect(talk?.title).to.eq('Talk One')
+    expect(talk?.speakers).to.eq('Jane Doe')
+    expect(getQueryIndexRequests()).to.deep.eq(requests)
+  })
+
+  test('reports an error if a later page cannot be loaded', async () => {
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {})
+    mockQueryIndex(1001, 1000)
+    const store = useTalksStore()
+    await store.fill()
+
+    expect(String(store.loadingError)).to.contain('offset=1000')
+    expect(store.talks).to.deep.eq([])
+  })
+})
