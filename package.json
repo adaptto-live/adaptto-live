@@ -10,7 +10,7 @@
     "test:unit": "vitest",
     "test:coverage": "vitest run --coverage",
     "build-only": "vite build",
-    "type-check": "vue-tsc --noEmit -p tsconfig.vitest.json --composite false",
+    "type-check": "vue-tsc --noEmit -p tsconfig.vitest.json --composite false && vue-tsc --noEmit -p tsconfig.node.json --composite false",
     "lint": "eslint . --fix",
     "format": "prettier --write src/",
     "generate-pwa-assets": "pwa-assets-generator"
@@ -35,10 +35,10 @@
   },
   "devDependencies": {
     "@rushstack/eslint-patch": "^1.16.1",
-    "@tsconfig/node18": "^18.2.8",
+    "@tsconfig/node24": "^24.0.6",
     "@types/bootstrap": "^5.2.11",
     "@types/jsdom": "^30.0.0",
-    "@types/node": "^26.6.12",
+    "@types/node": "^24.19.5",
     "@vite-pwa/assets-generator": "^2.0.0",
     "@vitejs/plugin-vue": "^6.1.2",
     "@vitest/coverage-istanbul": "^5.1.2",
