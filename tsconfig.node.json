@@ -1,9 +1,10 @@
 {
-  "extends": "@tsconfig/node18/tsconfig.json",
+  "extends": "@tsconfig/node24/tsconfig.json",
   "include": ["vite.config.*", "vitest.config.*", "cypress.config.*", "playwright.config.*"],
   "compilerOptions": {
     "composite": true,
-    "module": "node16",
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
     "types": [
       "node",
       "vite-plugin-pwa/client"
